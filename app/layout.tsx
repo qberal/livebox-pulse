@@ -9,10 +9,10 @@ import { Toaster } from "@/components/ui/toaster"
 import "./globals.css"
 
 export const metadata: Metadata = {
-  title: { default: "Lucarne", template: "%s · Lucarne" },
+  title: { default: "Livebox Pulse", template: "%s · Livebox Pulse" },
   description: "Une interface moderne pour piloter et surveiller ta Livebox.",
-  applicationName: "Lucarne",
-  appleWebApp: { capable: true, title: "Lucarne", statusBarStyle: "black-translucent" },
+  applicationName: "Livebox Pulse",
+  appleWebApp: { capable: true, title: "Livebox Pulse", statusBarStyle: "black-translucent" },
 }
 
 export const viewport: Viewport = {

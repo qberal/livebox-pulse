@@ -47,8 +47,8 @@ function CustomizeForm({ device, onDone }: { device: Device; onDone: () => void 
       await refresh(device.mac)
       if (res.synced) toast.success("Appareil personnalisé", { description: `${clean} · ${meta.label}` })
       else
-        toast.warning("Enregistré dans Lucarne", {
-          description: "La Livebox n’a pas accepté la modification. Lucarne garde ton choix et réessaiera tout seul.",
+        toast.warning("Enregistré dans Livebox Pulse", {
+          description: "La Livebox n’a pas accepté la modification. Livebox Pulse garde ton choix et réessaiera tout seul.",
         })
       onDone()
     } catch (e) {
@@ -123,8 +123,8 @@ function CustomizeForm({ device, onDone }: { device: Device; onDone: () => void 
           </RadioGroup>
         </Field>
         <p className="mt-3 text-xs text-fg-3">
-          Enregistré dans Lucarne et envoyé à la Livebox. Si la box l’oublie (réinitialisation, appareil supprimé),
-          Lucarne le remet tout seul.
+          Enregistré dans Livebox Pulse et envoyé à la Livebox. Si la box l’oublie (réinitialisation, appareil supprimé),
+          Livebox Pulse le remet tout seul.
         </p>
       </ModalBody>
       <ModalFooter>

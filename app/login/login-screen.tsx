@@ -85,7 +85,7 @@ export function LoginScreen() {
       <div className="relative w-full max-w-[25rem]">
         <div className="mb-7 flex flex-col items-center text-center">
           <LogoMark className="mb-4 size-14 drop-shadow-[0_10px_24px_rgb(255_100_31/0.5)]" />
-          <h1 className="text-[26px] font-semibold tracking-[-0.025em]">Lucarne</h1>
+          <h1 className="text-[26px] font-semibold tracking-[-0.025em]">Livebox Pulse</h1>
           <p className="mt-1 text-sm text-fg-2">Connecte-toi avec le mot de passe administrateur de ta box.</p>
         </div>
 

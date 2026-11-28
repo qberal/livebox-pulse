@@ -1,12 +1,12 @@
 {
-  "name": "lucarne",
+  "name": "livebox-pulse",
   "version": "0.1.0",
   "private": true,
-  "description": "Une lucarne sur ta Livebox : l’interface moderne et temps réel pour piloter ta box Orange.",
+  "description": "Le pouls de ta Livebox, en direct : l’interface moderne et temps réel pour piloter ta box Orange.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/qberal/lucarne.git"
+    "url": "https://github.com/qberal/livebox-pulse.git"
   },
   "scripts": {
     "dev": "next dev",

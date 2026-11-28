@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/logo.svg" width="84" height="84" alt="" />
-  <h1>Lucarne</h1>
-  <p><strong>Une lucarne sur ta Livebox.</strong></p>
+  <h1>Livebox Pulse</h1>
+  <p><strong>Le pouls de ta Livebox, en direct.</strong></p>
   <p>L’interface moderne, rapide et en temps réel que la Livebox d’Orange n’a jamais eue :<br/>trafic en direct, carte complète du réseau, appareils, Wi-Fi, redirections de ports, téléphone et diagnostic fibre.</p>
 
   <p>
@@ -17,7 +17,7 @@
 
 <br/>
 
-Lucarne tourne chez toi, sur ton réseau, et parle directement à la Livebox. Il n’y a ni cloud ni compte à créer : on se connecte avec le mot de passe administrateur de la box, comme sur `192.168.1.1`, mais on arrive sur une vraie app.
+Livebox Pulse tourne chez toi, sur ton réseau, et parle directement à la Livebox. Il n’y a ni cloud ni compte à créer : on se connecte avec le mot de passe administrateur de la box, comme sur `192.168.1.1`, mais on arrive sur une vraie app.
 
 Les appels à la Livebox reprennent ceux de [LiveboxMonitor](https://github.com/p-dor/LiveboxMonitor), réécrits en TypeScript. L’interface est construite entièrement avec [UI SDK](https://github.com/vercel-labs/ui) de Vercel Labs, sans autre bibliothèque de composants. Les graphes sont dessinés en SVG, sans bibliothèque de graphiques.
 
@@ -45,7 +45,7 @@ Tout le réseau en arbre dépliable, tel que la Livebox le voit : chaque port Et
   - réveiller l’appareil à distance (Wake-on-LAN) ;
   - l’oublier.
 - **Nom et icône personnalisés** (« iPhone de Marie », 25 icônes) :
-  - gardés par Lucarne, et prioritaires sur ce qu’affiche la box ;
+  - gardés par Livebox Pulse, et prioritaires sur ce qu’affiche la box ;
   - envoyés aussi à la Livebox ;
   - remis automatiquement si la box les oublie.
 
@@ -87,8 +87,8 @@ Tout le réseau en arbre dépliable, tel que la Livebox le voit : chaque port Et
 Il faut Node.js 20 ou plus récent et [pnpm](https://pnpm.io).
 
 ```bash
-git clone https://github.com/qberal/lucarne.git
-cd lucarne
+git clone https://github.com/qberal/livebox-pulse.git
+cd livebox-pulse
 pnpm install
 pnpm build
 pnpm start            # http://localhost:3000
@@ -153,7 +153,7 @@ proxy.ts          protection CSRF des routes d’écriture
 - [LiveboxMonitor](https://github.com/p-dor/LiveboxMonitor) de Pierre Dor (MIT), pour la connaissance de l’API Livebox.
 - [UI SDK](https://github.com/vercel-labs/ui) de Vercel Labs, pour les comportements de l’interface.
 
-Lucarne est un projet indépendant, sans lien avec Orange. « Livebox » est une marque d’Orange.
+Livebox Pulse est un projet indépendant, sans lien avec Orange. « Livebox » est une marque d’Orange.
 
 ## Licence
 

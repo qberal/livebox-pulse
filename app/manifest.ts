@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next"
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Lucarne",
-    short_name: "Lucarne",
-    description: "Une lucarne sur ta Livebox : trafic en direct, appareils, Wi-Fi et carte du réseau.",
+    name: "Livebox Pulse",
+    short_name: "Pulse",
+    description: "Le pouls de ta Livebox, en direct : trafic en direct, appareils, Wi-Fi et carte du réseau.",
     start_url: "/",
     display: "standalone",
     background_color: "#09090b",

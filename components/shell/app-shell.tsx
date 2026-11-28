@@ -24,7 +24,7 @@ function Brand({ sub }: { sub?: string | null }) {
     <Link href="/" className="flex items-center gap-3 rounded-xl px-1 py-1 outline-offset-2">
       <LogoMark className="size-9 drop-shadow-[0_4px_10px_rgb(255_100_31/0.45)]" />
       <span className="min-w-0 leading-tight">
-        <span className="block text-[15px] font-semibold tracking-[-0.01em]">Lucarne</span>
+        <span className="block text-[15px] font-semibold tracking-[-0.01em]">Livebox Pulse</span>
         <span className="block truncate text-xs text-fg-3">{sub ?? "Connexion…"}</span>
       </span>
     </Link>

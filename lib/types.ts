@@ -33,10 +33,10 @@ export interface Device {
   key: string
   mac: string
   name: string
-  /** Name reported by the Livebox, before Lucarne's saved name is applied */
+  /** Name reported by the Livebox, before Livebox Pulse's saved name is applied */
   originalName: string
   category: DeviceCategory
-  /** Name and icon saved in Lucarne, which win over the Livebox's own data */
+  /** Name and icon saved in Livebox Pulse, which win over the Livebox's own data */
   custom: { name: boolean; icon: boolean }
   /** Internet access blocked through the Livebox scheduler */
   blocked: boolean

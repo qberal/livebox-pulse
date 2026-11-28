@@ -141,7 +141,7 @@ export class RealProvider implements Provider {
           if (typeToSet) await this.s.call(`Devices.Device.${key}`, "setType", { type: typeToSet })
           this.s.invalidate("Devices")
         } catch {
-          // Best effort: Lucarne keeps showing the saved values either way.
+          // Best effort: Livebox Pulse keeps showing the saved values either way.
         }
       })()
     }
