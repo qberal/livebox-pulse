@@ -162,7 +162,8 @@ export function NetworkGraph({
     <div
       ref={viewport}
       data-graph-viewport
-      className="relative h-[calc(100dvh-15rem)] min-h-[28rem] cursor-grab overflow-auto overscroll-contain rounded-[1.125rem] border border-line bg-[radial-gradient(circle,var(--line)_1px,transparent_1px)] [background-size:22px_22px] active:cursor-grabbing"
+      style={{ height: `min(${Math.ceil(height * zoom) + 4}px, calc(100dvh - 15rem))` }}
+      className="relative min-h-80 cursor-grab overflow-auto overscroll-contain rounded-[1.125rem] border border-line bg-[radial-gradient(circle,var(--line)_1px,transparent_1px)] [background-size:22px_22px] active:cursor-grabbing"
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest("button") || e.button !== 0) return
         const el = viewport.current!

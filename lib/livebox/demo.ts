@@ -220,7 +220,7 @@ export class DemoProvider implements Provider {
     const points: HistoryPoint[] = []
     for (let t = end - hours * 3600_000; t <= end; t += step) {
       const v = scale * MB * (0.15 + dailyShape(t)) * (0.7 + 0.3 * Math.sin(t / 600_000 + seed) + 0.2 * Math.sin(t / 97_000 + seed * 2))
-      const burst = Math.sin(t / 1_300_000 + seed) > 0.96 ? scale * MB * 6 : 0
+      const burst = Math.sin(t / 1_300_000 + seed) > 0.96 ? scale * MB * 1.2 : 0
       points.push({ t, down: Math.max(0, v + burst), up: Math.max(0, v * 0.12 + burst * 0.05) })
     }
     return points

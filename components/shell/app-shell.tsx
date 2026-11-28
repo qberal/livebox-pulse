@@ -31,6 +31,8 @@ function Brand({ sub }: { sub?: string | null }) {
   )
 }
 
+const brandSub = (session: SessionInfo | undefined) => session?.model ?? (session?.demo ? "Mode démo" : null)
+
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname()
   return (
@@ -106,7 +108,7 @@ function MobileNav({ session }: { session: SessionInfo | undefined }) {
       <DrawerBackdrop />
       <DrawerContent className="flex h-full w-[min(19rem,85vw)] flex-col gap-6 border-r border-line bg-bg p-4 pt-[max(1rem,env(safe-area-inset-top))]">
         <DrawerTitle className="sr-only">Menu</DrawerTitle>
-        <Brand sub={session?.model} />
+        <Brand sub={brandSub(session)} />
         <NavLinks onNavigate={() => setOpen(false)} />
         <div className="mt-auto">
           <SidebarFooter session={session} />
@@ -131,7 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh">
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-7 border-r border-line px-4 py-5 lg:flex">
-        <Brand sub={session?.model ?? (session?.demo ? "Mode démo" : null)} />
+        <Brand sub={brandSub(session)} />
         <NavLinks />
         <div className="mt-auto">
           <SidebarFooter session={session} />
@@ -142,7 +144,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="mx-auto flex h-14 w-full max-w-[1320px] items-center gap-3 px-4 sm:px-6 lg:px-10">
             <MobileNav session={session} />
             <div className="lg:hidden">
-              <Brand sub={session?.model} />
+              <Brand sub={brandSub(session)} />
             </div>
             <div className="ml-auto flex items-center gap-2.5">
               <LivePill />
