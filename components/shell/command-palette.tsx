@@ -12,13 +12,14 @@ import {
 } from "@ui-sdk/react/command"
 import { Dialog, DialogBackdrop, DialogContent, DialogShortcut, DialogTitle, DialogTrigger } from "@ui-sdk/react/dialog"
 import { toast } from "@ui-sdk/react/toast"
-import { Moon, Power, Search, Sun, UsersRound } from "lucide-react"
+import { Download, Moon, Power, Search, Sun, UsersRound } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { mutate } from "swr"
 
 import { CATEGORY } from "@/components/devices/meta"
 import { api, errorMessage, useDevices, useSession, useWifi } from "@/lib/api"
+import { downloadBackup } from "@/lib/backup-actions"
 import { colorScheme } from "@/lib/preferences"
 import { rebootLivebox } from "@/lib/reboot"
 import { selectDevice } from "@/lib/selection"
@@ -44,6 +45,7 @@ export function CommandPalette() {
     }
     if (value === "theme:dark" || value === "theme:light") return colorScheme.set(value.slice(6) as "dark" | "light")
     if (value === "reboot") return rebootLivebox(session?.demo)
+    if (value === "backup:export") return downloadBackup(true)
     if (value === "guest") {
       const next = !wifi?.guestEnabled
       try {
@@ -102,6 +104,12 @@ export function CommandPalette() {
                   <UsersRound aria-hidden />
                 </CommandItemIcon>
                 {wifi?.guestEnabled ? "Désactiver le Wi-Fi invités" : "Activer le Wi-Fi invités"}
+              </CommandItem>
+              <CommandItem value="backup:export" label="Exporter la configuration" keywords={["sauvegarde", "backup", "export"]} className={itemClass}>
+                <CommandItemIcon>
+                  <Download aria-hidden />
+                </CommandItemIcon>
+                Exporter la configuration
               </CommandItem>
               <CommandItem value="theme:dark" label="Thème sombre" keywords={["dark", "nuit"]} className={itemClass}>
                 <CommandItemIcon>

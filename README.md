@@ -2,7 +2,7 @@
   <img src="docs/logo.svg" width="84" height="84" alt="" />
   <h1>Livebox Pulse</h1>
   <p><strong>Le pouls de ta Livebox, en direct.</strong></p>
-  <p>L’interface moderne, rapide et en temps réel que la Livebox d’Orange n’a jamais eue :<br/>trafic en direct, carte complète du réseau, appareils, Wi-Fi, redirections de ports, téléphone et diagnostic fibre.</p>
+  <p>L’interface moderne, rapide et en temps réel que la Livebox d’Orange n’a jamais eue :<br/>trafic en direct, carte complète du réseau, appareils, Wi-Fi, redirections de ports, téléphone, diagnostic fibre et sauvegarde complète de la configuration.</p>
 
   <p>
     <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white" />
@@ -52,6 +52,26 @@ Tout le réseau en arbre dépliable, tel que la Livebox le voit : chaque port Et
 | Liste | Fiche |
 | --- | --- |
 | <img src="docs/devices.png" alt="Liste des appareils" /> | <img src="docs/device.png" alt="Fiche d’un appareil avec historique de trafic" /> |
+
+### Sauvegarde et déménagement
+
+Toute la configuration de la box tient dans un fichier `.json`. On le remet sur une autre Livebox après un déménagement, une résiliation ou un échange de box.
+
+- **Ce qui est sauvegardé** :
+  - le Wi-Fi : noms, clés (en option), sécurité, bandes, réseau invités ;
+  - les noms et icônes des appareils ;
+  - les appareils dont l’accès à Internet est coupé, avec leurs plages horaires ;
+  - les adresses IP réservées ;
+  - les redirections de ports IPv4 et les ouvertures IPv6 ;
+  - le pare-feu, la réponse au ping, la DMZ et la plage DHCP.
+- **Restauration avec aperçu** : chaque réglage s’affiche (ajout, modification, identique, ignoré) avant de valider, partie par partie, puis s’applique en direct.
+- Rien n’est supprimé sur la box d’arrivée. Si l’ancien réseau était en `10.0.0.x` et le nouveau en `192.168.1.x`, les adresses sont adaptées.
+- Les appareils pas encore connectés à la nouvelle box reçoivent leur nom et leurs règles dès leur première connexion.
+- **Copies automatiques** : une par jour tant que l’app tourne, une avant chaque restauration pour pouvoir revenir en arrière. Les 30 dernières sont gardées.
+
+| Sauvegarde | Restauration |
+| --- | --- |
+| <img src="docs/backup.png" alt="Page Sauvegarde : contenu de la configuration, export et copies automatiques" /> | <img src="docs/restore.png" alt="Aperçu d’une restauration : changements par partie, adresses adaptées au nouveau réseau" /> |
 
 ### Trafic, Wi-Fi et le reste
 
@@ -115,13 +135,14 @@ Tout est facultatif. Copie `.env.example` en `.env.local` :
 | `LIVEBOX_DEMO=1` | Force le mode démo. |
 | `COOKIE_SECURE=1` | Cookie `Secure`, si l’app est servie en HTTPS. |
 
-Le dossier `.data/` contient aussi les noms et icônes personnalisés. Garde-le pour les conserver d’une installation à l’autre.
+Le dossier `.data/` contient aussi les noms et icônes personnalisés et les copies automatiques de la configuration (`.data/backups/`). Garde-le pour les conserver d’une installation à l’autre.
 
 ## Sécurité
 
 - Le navigateur ne parle jamais directement à la Livebox : le serveur ouvre la session et relaie les appels.
 - Le mot de passe reste sur ton réseau, dans un cookie `httpOnly` chiffré en AES-256-GCM.
 - Les routes qui modifient la box exigent un en-tête propre à l’app et refusent les requêtes d’une autre origine : une page web tierce ne peut pas redémarrer ta Livebox à ta place.
+- Les sauvegardes contiennent les clés Wi-Fi en clair, sauf si tu décoches l’option à l’export. Les copies automatiques de `.data/backups/` les contiennent toujours et ne sont lisibles que par ton compte. Range les fichiers exportés en lieu sûr.
 - L’app écoute sur toutes les interfaces : `pnpm start -H 127.0.0.1` la limite à ta machine.
 
 ## Compatibilité
@@ -132,20 +153,21 @@ Testé sur **Livebox 6**. Les Livebox 4, 5, 7, W7 et S utilisent la même API, d
 
 ```
 app/
-  (app)/          pages : vue d’ensemble, appareils, carte, trafic, wifi, réseau, téléphone, Livebox
+  (app)/          pages : vue d’ensemble, appareils, carte, trafic, wifi, réseau, téléphone, Livebox, sauvegarde
   login/          écran de connexion
   api/            routes serveur vers la Livebox (sysbus)
 components/
   ui/             composants stylés au-dessus de @ui-sdk/react
   charts/         graphes SVG : aire avec survol, sparkline, donut, topologie
   map/            carte du réseau (graphe et liste)
-lib/livebox/      session sysbus, fournisseur réel, mode démo, échantillonneur temps réel, topologie
+lib/livebox/      session sysbus, fournisseur réel, mode démo, échantillonneur temps réel, topologie, sauvegarde
 proxy.ts          protection CSRF des routes d’écriture
 ```
 
 - **Temps réel** : le serveur lit les compteurs des interfaces (`NeMo.Intf.*:getNetDevStats`) et des stations Wi-Fi (`getStationStats`) toutes les 3 secondes, seulement tant qu’une page est ouverte, et garde 30 minutes en mémoire. Les historiques plus longs viennent de `HomeLan:getResults`, que la box enregistre toutes les 30 secondes.
 - **Carte** : construite à partir de `TopologyDiagnostics:buildTopology`, la topologie que la Livebox calcule elle-même.
-- **Composants UI SDK utilisés** : Button, Switch, SegmentedControl, Select, Combobox, Command, Menu, Tabs, Tree, Radio, Field, Input, PasswordInput, Collapsible, Dialog, AlertDialog, Drawer, Tooltip, Toast, Meter, Preferences.
+- **Sauvegarde** : la restauration compare le fichier à la box, puis envoie chaque étape au navigateur en flux (NDJSON). Le Wi-Fi passe en dernier, car il peut couper la connexion de la page.
+- **Composants UI SDK utilisés** : Button, Switch, SegmentedControl, Select, Combobox, Command, Menu, Tabs, Tree, Radio, Checkbox, Field, Input, PasswordInput, FileInput, Collapsible, Dialog, AlertDialog, Drawer, Tooltip, Toast, Meter, Progress, Preferences.
 - **Stack** : Next.js 16 (App Router, Turbopack), React 19, Tailwind CSS 4, SWR, Lucide.
 
 ## Crédits

@@ -1,5 +1,6 @@
 import "server-only"
 
+import type { BackupPinhole, DeviceSchedule } from "@/lib/backup"
 import type {
   Device,
   DeviceCategory,
@@ -16,7 +17,16 @@ import type {
 
 import { applyOverride, overridesFor } from "./overrides"
 import { buildTopologyTree } from "./topology"
-import type { CounterSample, ForwardInput, NetworkPatch, Provider } from "./provider"
+import type {
+  BoxConfig,
+  ConfigPinhole,
+  CounterSample,
+  DhcpInput,
+  ForwardInput,
+  NetworkPatch,
+  Provider,
+  WifiChange,
+} from "./provider"
 import { LiveboxError } from "./session"
 
 const MB = 1024 * 1024
@@ -114,6 +124,12 @@ export class DemoProvider implements Provider {
   private networks: WifiState["networks"]
   private leases: NetworkState["leases"]
   private forwards: PortForward[]
+  private pinholes: ConfigPinhole[]
+  private schedules = new Map<string, DeviceSchedule>()
+  private lan = { address: "192.168.1.1", netmask: "255.255.255.0", dhcpEnabled: true, dhcpStart: "192.168.1.10", dhcpEnd: "192.168.1.150" }
+  private firewall = { ipv4: "Medium", ipv6: "Medium" }
+  private ping = { ipv4: false, ipv6: false }
+  private dmz: { id: string; ip: string; enabled: boolean } | null = null
   private counters = new Map<string, [number, number]>()
   private lastCount = Date.now()
   private bootedAt = Date.now() - (12 * 86400 + 7 * 3600 + 42 * 60) * 1000
@@ -152,11 +168,11 @@ export class DemoProvider implements Provider {
       }
     })
     this.networks = [
-      { key: "vap2g0priv", radioKey: "wl0", band: "2.4", label: "Wi-Fi 2,4 GHz", ssid: "Livebox-DEMO", enabled: true, active: true, broadcast: true, security: "WPA2-WPA3-Personal", password: "Fibre-Maison-2026!", channel: 6, autoChannel: true, bandwidth: "20MHz", standard: "bgnax", clients: 0, guest: false, secondary: false, wps: false },
-      { key: "vap5g0priv", radioKey: "wl1", band: "5", label: "Wi-Fi 5 GHz", ssid: "Livebox-DEMO", enabled: true, active: true, broadcast: true, security: "WPA2-WPA3-Personal", password: "Fibre-Maison-2026!", channel: 44, autoChannel: true, bandwidth: "160MHz", standard: "anacax", clients: 0, guest: false, secondary: false, wps: false },
-      { key: "vap6g0priv", radioKey: "wl2", band: "6", label: "Wi-Fi 6 GHz", ssid: "Livebox-DEMO", enabled: true, active: true, broadcast: true, security: "WPA3-Personal", password: "Fibre-Maison-2026!", channel: 37, autoChannel: true, bandwidth: "320MHz", standard: "axbe", clients: 0, guest: false, secondary: false, wps: false },
-      { key: "vap2g0guest", radioKey: "wl0", band: "2.4", label: "Invités 2,4 GHz", ssid: "Livebox-Invites", enabled: true, active: true, broadcast: true, security: "WPA2-Personal", password: "bienvenue-chez-nous", channel: 6, autoChannel: true, bandwidth: "20MHz", standard: "bgnax", clients: 0, guest: true, secondary: false, wps: null },
-      { key: "vap5g0guest", radioKey: "wl1", band: "5", label: "Invités 5 GHz", ssid: "Livebox-Invites", enabled: true, active: true, broadcast: true, security: "WPA2-Personal", password: "bienvenue-chez-nous", channel: 44, autoChannel: true, bandwidth: "80MHz", standard: "anacax", clients: 0, guest: true, secondary: false, wps: null },
+      { key: "vap2g0priv", radioKey: "wl0", band: "2.4", label: "Wi-Fi 2,4 GHz", ssid: "Livebox-DEMO", enabled: true, active: true, broadcast: true, security: "WPA2-WPA3-Personal", securityModes: ["WPA2-Personal", "WPA2-WPA3-Personal", "WPA3-Personal"], password: "Fibre-Maison-2026!", channel: 6, autoChannel: true, bandwidth: "20MHz", standard: "bgnax", clients: 0, guest: false, secondary: false, wps: false },
+      { key: "vap5g0priv", radioKey: "wl1", band: "5", label: "Wi-Fi 5 GHz", ssid: "Livebox-DEMO", enabled: true, active: true, broadcast: true, security: "WPA2-WPA3-Personal", securityModes: ["WPA2-Personal", "WPA2-WPA3-Personal", "WPA3-Personal"], password: "Fibre-Maison-2026!", channel: 44, autoChannel: true, bandwidth: "160MHz", standard: "anacax", clients: 0, guest: false, secondary: false, wps: false },
+      { key: "vap6g0priv", radioKey: "wl2", band: "6", label: "Wi-Fi 6 GHz", ssid: "Livebox-DEMO", enabled: true, active: true, broadcast: true, security: "WPA3-Personal", securityModes: ["WPA3-Personal"], password: "Fibre-Maison-2026!", channel: 37, autoChannel: true, bandwidth: "320MHz", standard: "axbe", clients: 0, guest: false, secondary: false, wps: false },
+      { key: "vap2g0guest", radioKey: "wl0", band: "2.4", label: "Invités 2,4 GHz", ssid: "Livebox-Invites", enabled: true, active: true, broadcast: true, security: "WPA2-Personal", securityModes: ["WPA2-Personal", "WPA2-WPA3-Personal"], password: "bienvenue-chez-nous", channel: 6, autoChannel: true, bandwidth: "20MHz", standard: "bgnax", clients: 0, guest: true, secondary: false, wps: null },
+      { key: "vap5g0guest", radioKey: "wl1", band: "5", label: "Invités 5 GHz", ssid: "Livebox-Invites", enabled: true, active: true, broadcast: true, security: "WPA2-Personal", securityModes: ["WPA2-Personal", "WPA2-WPA3-Personal"], password: "bienvenue-chez-nous", channel: 44, autoChannel: true, bandwidth: "80MHz", standard: "anacax", clients: 0, guest: true, secondary: false, wps: null },
     ]
     this.leases = [
       { mac: this.devicesState[3].mac, ip: this.devicesState[3].ipv4!, name: this.devicesState[3].name },
@@ -166,6 +182,18 @@ export class DemoProvider implements Provider {
       { id: "Plex", fullId: "webui_Plex", origin: "webui", description: "Plex", enabled: true, protocol: "6", externalPort: "32400", internalPort: "32400", destinationIp: this.devicesState[5].ipv4!, sourcePrefix: "" },
       { id: "Minecraft", fullId: "webui_Minecraft", origin: "webui", description: "Minecraft", enabled: false, protocol: "6,17", externalPort: "25565", internalPort: "25565", destinationIp: "192.168.1.40", sourcePrefix: "" },
     ]
+    this.pinholes = [
+      { id: "NAS_HTTPS", fullId: "webui_NAS_HTTPS", origin: "webui", description: "NAS HTTPS", protocol: "6", sourcePort: "", destinationPort: "443", destinationIp: "2001:db8:1a2b:3c00::f", sourcePrefix: "", enabled: true },
+    ]
+    // Weeknight time slots on the console, like a parental schedule (seconds from Monday 00:00).
+    const night = (day: number) => ({ begin: day * 86400 + 21 * 3600, end: day * 86400 + 24 * 3600, state: "Disable" })
+    this.schedules.set(this.devicesState[17].mac, {
+      base: "Weekly",
+      def: "Enable",
+      enable: true,
+      override: "",
+      schedule: [0, 1, 2, 3].map(night),
+    })
   }
 
   async interfaces() {
@@ -280,6 +308,10 @@ export class DemoProvider implements Provider {
   async setDeviceBlocked(macAddr: string, blocked: boolean) {
     if (blocked) this.blocked.add(macAddr)
     else this.blocked.delete(macAddr)
+    const current = this.schedules.get(macAddr)
+    if (current || blocked) {
+      this.schedules.set(macAddr, { base: "Weekly", def: "Enable", enable: true, schedule: [], ...current, override: blocked ? "Disable" : "Enable" })
+    }
   }
 
   async wakeDevice() {}
@@ -381,18 +413,11 @@ export class DemoProvider implements Provider {
 
   async network(): Promise<NetworkState> {
     return {
-      lan: {
-        address: "192.168.1.1",
-        netmask: "255.255.255.0",
-        dhcpEnabled: true,
-        dhcpStart: "192.168.1.10",
-        dhcpEnd: "192.168.1.150",
-        leaseTime: 86400,
-      },
+      lan: { ...this.lan, leaseTime: 86400 },
       leases: this.leases.map((l) => ({ ...l, name: this.devicesState.find((d) => d.mac === l.mac)?.name ?? null })),
       forwards: this.forwards.map((f) => ({ ...f })),
-      dmz: [],
-      firewall: { ipv4: "Medium", ipv6: "Medium" },
+      dmz: this.dmz ? [{ ...this.dmz }] : [],
+      firewall: { ...this.firewall },
       upnp: 3,
     }
   }
@@ -407,7 +432,7 @@ export class DemoProvider implements Provider {
   }
 
   async saveForward(input: ForwardInput, existing?: PortForward) {
-    const id = existing?.id ?? (input.description.replace(/[^a-zA-Z0-9]+/g, "_") || `regle_${Date.now()}`)
+    const id = existing?.id ?? input.id ?? (input.description.replace(/[^a-zA-Z0-9]+/g, "_") || `regle_${Date.now()}`)
     const rule: PortForward = {
       id,
       fullId: `webui_${id}`,
@@ -418,13 +443,82 @@ export class DemoProvider implements Provider {
       externalPort: input.externalPort,
       internalPort: input.internalPort,
       destinationIp: input.destinationIp,
-      sourcePrefix: existing?.sourcePrefix ?? "",
+      sourcePrefix: input.sourcePrefix ?? existing?.sourcePrefix ?? "",
     }
+    if (existing && existing.fullId !== rule.fullId) this.forwards = this.forwards.filter((f) => f.fullId !== existing.fullId)
     this.forwards = [...this.forwards.filter((f) => f.fullId !== rule.fullId), rule]
   }
 
   async deleteForward(rule: PortForward) {
     this.forwards = this.forwards.filter((f) => f.fullId !== rule.fullId)
+  }
+
+  /** Names the demo pretends were given in the Orange web interface. */
+  private static NAMED = new Set([0, 2, 6, 10, 20, 21, 22])
+
+  async readConfig(): Promise<BoxConfig> {
+    const devices = await this.devices()
+    const liveboxCustom: BoxConfig["liveboxCustom"] = {}
+    this.devicesState.forEach((d, i) => {
+      if (DemoProvider.NAMED.has(i) || d.name !== (SEEDS[i]?.name ?? d.name)) liveboxCustom[d.mac] = { name: true, type: false }
+    })
+    const schedules: BoxConfig["schedules"] = {}
+    for (const [m, sch] of this.schedules) schedules[m] = structuredClone(sch)
+    const wifi = await this.wifi()
+    return {
+      model: "Livebox 7",
+      software: "SG70-fr-G08.R03.C02_12",
+      wifi: { enabled: this.wifiEnabled, networks: wifi.networks.map((n) => ({ ...n })) },
+      network: await this.network(),
+      pinholes: this.pinholes.map((p) => ({ ...p })),
+      ping: { ...this.ping },
+      ipv6Prefix: "2001:db8:1a2b:3c00::/56",
+      devices,
+      liveboxCustom,
+      schedules,
+    }
+  }
+
+  async applyWifi(input: { enabled?: boolean; networks: WifiChange[] }) {
+    await new Promise((r) => setTimeout(r, 1200))
+    for (const c of input.networks) {
+      const n = this.networks.find((x) => x.key === c.key)
+      if (!n) throw new LiveboxError("Réseau Wi-Fi introuvable.", "api", 404)
+      if (c.ssid !== undefined) n.ssid = c.ssid
+      if (c.password !== undefined) n.password = c.password
+      if (c.security !== undefined) n.security = c.security
+      if (c.enabled !== undefined) n.enabled = c.enabled
+      if (c.broadcast !== undefined) n.broadcast = c.broadcast
+      if (c.wps !== undefined) n.wps = c.wps
+    }
+    if (input.enabled !== undefined) this.wifiEnabled = input.enabled
+  }
+
+  async setSchedule(macAddr: string, schedule: DeviceSchedule) {
+    this.schedules.set(macAddr, structuredClone(schedule))
+    if (schedule.override === "Disable") this.blocked.add(macAddr)
+    else this.blocked.delete(macAddr)
+  }
+
+  async savePinhole(rule: BackupPinhole) {
+    this.pinholes = [...this.pinholes.filter((p) => p.id !== rule.id), { ...rule, fullId: `webui_${rule.id}`, origin: "webui" }]
+  }
+
+  async setDmz(ip: string, enabled: boolean, existingId?: string) {
+    this.dmz = { id: existingId ?? "webui", ip, enabled }
+  }
+
+  async setFirewallLevel(version: 4 | 6, level: string) {
+    if (version === 4) this.firewall.ipv4 = level
+    else this.firewall.ipv6 = level
+  }
+
+  async setPing(value: { ipv4: boolean; ipv6: boolean }) {
+    this.ping = { ...value }
+  }
+
+  async setDhcp(input: DhcpInput) {
+    this.lan = { ...input }
   }
 
   async phone(): Promise<PhoneState> {

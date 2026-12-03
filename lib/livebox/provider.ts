@@ -1,5 +1,6 @@
 import "server-only"
 
+import type { BackupPinhole, DeviceSchedule } from "@/lib/backup"
 import type {
   Device,
   DeviceDetail,
@@ -10,6 +11,7 @@ import type {
   PhoneState,
   PortForward,
   TopoNode,
+  WifiBand,
   WifiState,
 } from "@/lib/types"
 
@@ -21,6 +23,9 @@ export interface CounterSample {
 }
 
 export interface ForwardInput {
+  /** Rule id to use for a new rule (restores keep the original one) */
+  id?: string
+  sourcePrefix?: string
   description: string
   protocol: "6" | "17" | "6,17"
   externalPort: string
@@ -34,6 +39,60 @@ export interface NetworkPatch {
   password?: string
   enabled?: boolean
   broadcast?: boolean
+}
+
+export interface ConfigWifiNetwork {
+  key: string
+  band: WifiBand | null
+  guest: boolean
+  secondary: boolean
+  ssid: string
+  password: string | null
+  security: string | null
+  /** Security modes this network accepts, when the Livebox says */
+  securityModes: string[] | null
+  enabled: boolean
+  broadcast: boolean
+  wps: boolean | null
+}
+
+export interface ConfigPinhole extends BackupPinhole {
+  fullId: string
+  origin: string
+}
+
+/** Everything a backup saves, read strictly: a failed read throws instead of looking empty. */
+export interface BoxConfig {
+  model: string
+  software: string | null
+  wifi: { enabled: boolean; networks: ConfigWifiNetwork[] } | null
+  network: NetworkState
+  pinholes: ConfigPinhole[]
+  ping: { ipv4: boolean; ipv6: boolean } | null
+  ipv6Prefix: string | null
+  devices: Device[]
+  /** Names and types given on the Livebox itself (Orange web UI or Livebox Pulse), by MAC */
+  liveboxCustom: Record<string, { name: boolean; type: boolean }>
+  /** Internet access schedules, by MAC */
+  schedules: Record<string, DeviceSchedule>
+}
+
+export interface WifiChange {
+  key: string
+  ssid?: string
+  password?: string
+  security?: string
+  enabled?: boolean
+  broadcast?: boolean
+  wps?: boolean
+}
+
+export interface DhcpInput {
+  address: string
+  netmask: string
+  dhcpEnabled: boolean
+  dhcpStart: string
+  dhcpEnd: string
 }
 
 export interface Provider {
@@ -63,6 +122,14 @@ export interface Provider {
   deleteLease(mac: string): Promise<void>
   saveForward(input: ForwardInput, existing?: PortForward): Promise<void>
   deleteForward(rule: PortForward): Promise<void>
+  readConfig(): Promise<BoxConfig>
+  applyWifi(input: { enabled?: boolean; networks: WifiChange[] }): Promise<void>
+  setSchedule(mac: string, schedule: DeviceSchedule): Promise<void>
+  savePinhole(rule: BackupPinhole): Promise<void>
+  setDmz(ip: string, enabled: boolean, existingId?: string): Promise<void>
+  setFirewallLevel(version: 4 | 6, level: string): Promise<void>
+  setPing(value: { ipv4: boolean; ipv6: boolean }): Promise<void>
+  setDhcp(input: DhcpInput): Promise<void>
   phone(): Promise<PhoneState>
   topology(): Promise<TopoNode>
   reboot(): Promise<void>

@@ -16,12 +16,22 @@ import type {
   WifiState,
 } from "@/lib/types"
 
+import { type BackupPinhole, type DeviceSchedule, meaningfulSchedule } from "@/lib/backup"
 import { LIVEBOX_TYPES } from "@/lib/device-icons"
 
 import { bandFrom, bandLabel, buildInterfaceList, normalizeDevice, num, str, swapsStats } from "./normalize"
 import { applyOverride, type DeviceOverride, overridesFor } from "./overrides"
 import { buildTopologyTree } from "./topology"
-import type { CounterSample, ForwardInput, NetworkPatch, Provider } from "./provider"
+import type {
+  BoxConfig,
+  ConfigPinhole,
+  CounterSample,
+  DhcpInput,
+  ForwardInput,
+  NetworkPatch,
+  Provider,
+  WifiChange,
+} from "./provider"
 import { LiveboxError, type LiveboxSession } from "./session"
 
 type Raw = Record<string, unknown>
@@ -444,6 +454,7 @@ export class RealProvider implements Provider {
           active: base.Status === true || vap.VAPStatus === "Up",
           broadcast: vap.SSIDAdvertisementEnabled !== false,
           security: str(security.ModeEnabled),
+          securityModes: str(security.ModesAvailable)?.split(",").map((m) => m.trim()).filter(Boolean) ?? null,
           password: str(security.KeyPassPhrase),
           channel: num(radio.Channel),
           autoChannel: typeof radio.AutoChannelEnable === "boolean" ? radio.AutoChannelEnable : null,
@@ -493,7 +504,7 @@ export class RealProvider implements Provider {
     if (!targets.length) throw new LiveboxError("Réseau Wi-Fi introuvable.", "api", 404)
 
     if (patch.ssid !== undefined) {
-      const privates = state.networks.filter((n) => !n.guest)
+      const privates = state.networks.filter((n) => !n.guest && !n.secondary)
       const before = new Set(privates.map((n) => n.ssid)).size <= 1
       const after =
         new Set(privates.map((n) => (keys.includes(n.key) ? patch.ssid : n.ssid))).size <= 1
@@ -526,11 +537,17 @@ export class RealProvider implements Provider {
   }
 
   async network(): Promise<NetworkState> {
+    return this.readNetwork(false)
+  }
+
+  /** `strict` throws when a read fails instead of showing that part as empty (backups must not miss anything). */
+  private async readNetwork(strict: boolean): Promise<NetworkState> {
+    const get = <T,>(promise: Promise<T>) => (strict ? promise : safe(promise))
     const [lan, leases, forwards, dmz, fw4, fw6, devices] = await Promise.all([
-      safe(this.s.data("NMC", "getLANIP", undefined, { cacheMs: 5000 })),
-      safe(this.s.status("DHCPv4.Server.Pool.default", "getStaticLeases", undefined, { cacheMs: 3000 })),
-      safe(this.s.status("Firewall", "getPortForwarding", {}, { cacheMs: 3000 })),
-      safe(this.s.status("Firewall", "getDMZ", undefined, { cacheMs: 3000 })),
+      get(this.s.data("NMC", "getLANIP", undefined, { cacheMs: 5000 })),
+      get(this.s.status("DHCPv4.Server.Pool.default", "getStaticLeases", undefined, { cacheMs: 3000 })),
+      get(this.s.status("Firewall", "getPortForwarding", {}, { cacheMs: 3000 })),
+      get(this.s.status("Firewall", "getDMZ", undefined, { cacheMs: 3000 })),
       safe(this.s.status("Firewall", "getFirewallLevel", undefined, { cacheMs: 10000 })),
       safe(this.s.status("Firewall", "getFirewallIPv6Level", undefined, { cacheMs: 10000 })),
       safe(this.devices()),
@@ -591,6 +608,7 @@ export class RealProvider implements Provider {
   async saveForward(input: ForwardInput, existing?: PortForward) {
     const id =
       existing?.id ??
+      input.id ??
       (input.description
         .normalize("NFD")
         .replace(/[̀-ͯ]/g, "")
@@ -612,7 +630,7 @@ export class RealProvider implements Provider {
       sourceInterface: "data",
       origin: "webui",
       destinationMACAddress: "",
-      ...(existing?.sourcePrefix ? { sourcePrefix: existing.sourcePrefix } : {}),
+      ...((input.sourcePrefix ?? existing?.sourcePrefix) ? { sourcePrefix: input.sourcePrefix ?? existing?.sourcePrefix } : {}),
     })
     this.s.invalidate()
   }
@@ -623,6 +641,188 @@ export class RealProvider implements Provider {
       destinationIPAddress: rule.destinationIp,
       origin: rule.origin,
     })
+    this.s.invalidate()
+  }
+
+  async readConfig(): Promise<BoxConfig> {
+    const [info, wifi, network, raw, devices, schedules, pinholes, ping, wan] = await Promise.all([
+      this.deviceInfo(),
+      this.wifi(),
+      this.readNetwork(true),
+      this.rawDevices(),
+      this.devices(),
+      this.s.call("Scheduler", "getCompleteSchedules", { type: "ToD" }),
+      safe(this.s.status("Firewall", "getPinhole", {})),
+      safe(this.s.status("Firewall", "getRespondToPing", { sourceInterface: "data" })),
+      safe(this.s.data("NMC", "getWANStatus", undefined, { cacheMs: 3000 })),
+    ])
+
+    const liveboxCustom: BoxConfig["liveboxCustom"] = {}
+    for (const r of raw) {
+      const mac = (str(r.PhysAddress) ?? str(r.Key) ?? "").toUpperCase()
+      const webName = asArray(r.Names).filter((n) => n.Source === "webui").at(-1)
+      const name = !!webName && str(webName.Name) === str(r.Name)
+      const type = asArray(r.DeviceTypes).some((t) => t.Source === "webui")
+      if (mac && (name || type)) liveboxCustom[mac] = { name, type }
+    }
+
+    const scheduleMap: BoxConfig["schedules"] = {}
+    for (const x of asArray(asRecord(schedules.data).scheduleInfo)) {
+      const id = (str(x.ID) ?? "").toUpperCase()
+      if (!id) continue
+      const schedule: DeviceSchedule = {
+        base: str(x.base) ?? "Weekly",
+        def: str(x.def) ?? "Enable",
+        enable: x.enable !== false,
+        override: str(x.override) ?? "",
+        schedule: asArray(x.schedule).map((slot) => ({
+          begin: num(slot.begin) ?? 0,
+          end: num(slot.end) ?? 0,
+          state: str(slot.state) ?? "Disable",
+        })),
+      }
+      if (meaningfulSchedule(schedule) || x.override === "Enable") scheduleMap[id] = schedule
+    }
+
+    const holes: ConfigPinhole[] = Object.values(asRecord(pinholes))
+      .map(asRecord)
+      .filter((r) => str(r.Origin) === "webui" && Number(r.IPVersion ?? 6) === 6)
+      .map((r) => {
+        const fullId = str(r.Id) ?? ""
+        const origin = str(r.Origin) ?? "webui"
+        return {
+          id: fullId.startsWith(`${origin}_`) ? fullId.slice(origin.length + 1) : fullId,
+          fullId,
+          origin,
+          description: str(r.Description) ?? "",
+          protocol: String(r.Protocol ?? "6"),
+          sourcePort: String(r.SourcePort ?? ""),
+          destinationPort: String(r.DestinationPort ?? ""),
+          destinationIp: str(r.DestinationIPAddress) ?? "",
+          sourcePrefix: str(r.SourcePrefix) ?? "",
+          enabled: r.Enable === true,
+        }
+      })
+      .filter((r) => r.destinationIp && r.destinationPort)
+
+    const p = asRecord(ping)
+    const rawModel = str(info.ProductClass) ?? "Livebox"
+    return {
+      model: MODEL_NAMES[rawModel] ?? rawModel,
+      software: str(info.SoftwareVersion),
+      wifi: { enabled: wifi.enabled, networks: wifi.networks.map((n) => ({ ...n })) },
+      network,
+      pinholes: holes,
+      ping: typeof p.enableIPv4 === "boolean" ? { ipv4: p.enableIPv4, ipv6: p.enableIPv6 === true } : null,
+      ipv6Prefix: str(asRecord(wan).IPv6DelegatedPrefix),
+      devices,
+      liveboxCustom,
+      schedules: scheduleMap,
+    }
+  }
+
+  async applyWifi(input: { enabled?: boolean; networks: WifiChange[] }) {
+    if (input.networks.length) {
+      const state = await this.wifi()
+      const privates = state.networks.filter((n) => !n.guest && !n.secondary)
+      const ssidAfter = (key: string, ssid: string) => input.networks.find((c) => c.key === key)?.ssid ?? ssid
+      const before = new Set(privates.map((n) => n.ssid)).size <= 1
+      const after = new Set(privates.map((n) => ssidAfter(n.key, n.ssid))).size <= 1
+      if (before !== after) await this.s.call("NMC.Wifi", "set", { ConfigurationMode: after })
+
+      const wlanvap: Raw = {}
+      const penable: Raw = {}
+      for (const c of input.networks) {
+        const current = state.networks.find((n) => n.key === c.key)
+        const v: Raw = {}
+        if (c.ssid !== undefined) v.SSID = c.ssid
+        if (c.broadcast !== undefined) v.SSIDAdvertisementEnabled = c.broadcast
+        if (c.security !== undefined) {
+          v.Security = { ModeEnabled: c.security, KeyPassPhrase: c.password ?? current?.password ?? "" }
+        } else if (c.password !== undefined) {
+          v.Security = { KeyPassPhrase: c.password }
+        }
+        if (c.wps !== undefined) v.WPS = { Enable: c.wps }
+        if (Object.keys(v).length) wlanvap[c.key] = v
+        if (c.enabled !== undefined) penable[c.key] = { Enable: c.enabled, PersistentEnable: c.enabled, Status: c.enabled }
+      }
+      if (Object.keys(wlanvap).length || Object.keys(penable).length) {
+        await this.s.call(
+          "NeMo.Intf.lan",
+          "setWLANConfig",
+          { mibs: { penable, ...(Object.keys(wlanvap).length ? { wlanvap } : {}) } },
+          { timeout: 45000 },
+        )
+      }
+    }
+    if (input.enabled !== undefined) await this.setWifiEnabled(input.enabled)
+    this.s.invalidate()
+  }
+
+  async setSchedule(mac: string, schedule: DeviceSchedule) {
+    await this.s.call("Scheduler", "addSchedule", { type: "ToD", info: { ...schedule, ID: mac } })
+    this.s.invalidate("Scheduler")
+  }
+
+  async savePinhole(rule: BackupPinhole) {
+    await this.s.call("Firewall", "setPinhole", {
+      id: rule.id,
+      origin: "webui",
+      sourceInterface: "data",
+      sourcePort: rule.sourcePort,
+      destinationPort: rule.destinationPort,
+      destinationIPAddress: rule.destinationIp,
+      sourcePrefix: rule.sourcePrefix,
+      protocol: rule.protocol,
+      ipversion: 6,
+      enable: rule.enabled,
+      persistent: true,
+      description: rule.description,
+      destinationMACAddress: "",
+    })
+    this.s.invalidate("Firewall")
+  }
+
+  async setDmz(ip: string, enabled: boolean, existingId?: string) {
+    await this.s.call("Firewall", "setDMZ", {
+      id: existingId ?? "webui",
+      sourceInterface: "data",
+      destinationIPAddress: ip,
+      enable: enabled,
+    })
+    this.s.invalidate("Firewall")
+  }
+
+  async setFirewallLevel(version: 4 | 6, level: string) {
+    await this.s.call("Firewall", version === 4 ? "setFirewallLevel" : "setFirewallIPv6Level", { level })
+    this.s.invalidate("Firewall")
+  }
+
+  async setPing(value: { ipv4: boolean; ipv6: boolean }) {
+    await this.s.call("Firewall", "setRespondToPing", {
+      sourceInterface: "data",
+      service_enable: { enableIPv4: value.ipv4, enableIPv6: value.ipv6 },
+    })
+    this.s.invalidate("Firewall")
+  }
+
+  async setDhcp(input: DhcpInput) {
+    const prefixLength = input.netmask
+      .split(".")
+      .reduce((n, part) => n + (Number(part) >>> 0).toString(2).replace(/0/g, "").length, 0)
+    await this.s.call(
+      "NetMaster.LAN.default.Bridge.lan",
+      "setIPv4",
+      {
+        Address: input.address,
+        Netmask: input.netmask,
+        DHCPEnable: input.dhcpEnabled,
+        DHCPMinAddress: input.dhcpStart,
+        DHCPMaxAddress: input.dhcpEnd,
+        PrefixLength: prefixLength,
+      },
+      { timeout: 30000 },
+    )
     this.s.invalidate()
   }
 

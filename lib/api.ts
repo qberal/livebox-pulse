@@ -2,6 +2,7 @@
 
 import useSWR, { type SWRConfiguration } from "swr"
 
+import type { BackupOverview } from "@/lib/backup"
 import type {
   Device,
   DeviceDetail,
@@ -96,6 +97,12 @@ export const useInterfaceHistory = (key: string | null, hours: number) =>
 export const useWifi = () => useApi<WifiState>("/api/wifi", { refreshInterval: 15000 })
 export const useNetwork = () => useApi<NetworkState>("/api/network", { refreshInterval: 30000 })
 export const useTopology = () => useApi<TopoNode>("/api/topology", { refreshInterval: 30000 })
+export const useBackup = () =>
+  useApi<BackupOverview>("/api/backup", {
+    revalidateOnFocus: false,
+    // The first daily copy is taken in the background: look again until it shows up.
+    refreshInterval: (data) => (data && data.snapshots.length === 0 ? 4000 : 0),
+  })
 export const usePhone = () => useApi<PhoneState>("/api/phone", { refreshInterval: 60000 })
 
 export function errorMessage(error: unknown) {

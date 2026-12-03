@@ -13,7 +13,17 @@ export async function POST(request: Request) {
     if (!IPV4_RE.test(input.destinationIp)) bad("Adresse IP de destination invalide.")
     const existing = existingId ? (await p.network()).forwards.find((f) => f.fullId === existingId) : undefined
     if (existingId && !existing) bad("Règle introuvable.")
-    await p.saveForward({ ...input, description: input.description.trim() }, existing)
+    await p.saveForward(
+      {
+        description: input.description.trim(),
+        protocol: input.protocol,
+        externalPort: input.externalPort,
+        internalPort: input.internalPort,
+        destinationIp: input.destinationIp,
+        enabled: input.enabled !== false,
+      },
+      existing,
+    )
   })
 }
 

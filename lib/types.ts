@@ -162,6 +162,8 @@ export interface WifiNetwork {
   active: boolean
   broadcast: boolean
   security: string | null
+  /** Security modes the network accepts (WPA2-Personal, WPA3-Personal…), when known */
+  securityModes: string[] | null
   password: string | null
   channel: number | null
   autoChannel: boolean | null
